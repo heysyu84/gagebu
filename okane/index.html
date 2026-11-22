@@ -1,0 +1,1157 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f5f6fb">
+  <meta name="description" content="金額とメモをすぐに記録。カレンダーで毎日の支出を見ながら、月の予算を確認できます。">
+  <title>おかねメモ</title>
+  <link rel="icon" type="image/png" sizes="96x96" href="./favicon.png">
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+      color: #181d32;
+      background: #f5f6fb;
+      --muted: #5d657b;
+      --blue: #3049df;
+      --blue-dark: #2238be;
+      --line: #e2e5ef;
+      --panel: #fff;
+      --field: #f7f8fc;
+      --error: #a52b3a;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; min-width: 0; }
+    h1, h2, p, dl, dd { margin: 0; }
+    button, input { font: inherit; }
+    button { cursor: pointer; touch-action: manipulation; }
+    button:disabled { cursor: wait; opacity: .62; }
+    :focus-visible { outline: 3px solid #4561ed; outline-offset: 3px; }
+    [hidden] { display: none !important; }
+
+    .page {
+      width: min(100%, 29rem);
+      margin-inline: auto;
+      padding: max(1.25rem, env(safe-area-inset-top))
+        max(1rem, env(safe-area-inset-right))
+        max(1.5rem, env(safe-area-inset-bottom))
+        max(1rem, env(safe-area-inset-left));
+    }
+
+    .masthead, .brand, .actions, .breakdown, .method, .dialog-head {
+      display: flex;
+      align-items: center;
+    }
+
+    .masthead { justify-content: space-between; gap: .65rem; margin-bottom: 1.25rem; }
+    .brand { gap: .625rem; }
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 2.625rem;
+      height: 2.625rem;
+      flex: none;
+      border-radius: .875rem;
+      color: #fff;
+      background: var(--blue);
+    }
+    h1 { font-size: 1.25rem; font-weight: 800; letter-spacing: -.045em; }
+    .masthead time { font-size: .8125rem; color: var(--muted); white-space: nowrap; }
+    h2 { font-size: 1rem; font-weight: 750; letter-spacing: -.025em; }
+
+    .notebook, .payment-icon {
+      position: relative;
+      display: inline-block;
+      color: inherit;
+      flex: none;
+    }
+    .notebook {
+      width: 1.0625rem;
+      height: 1.3125rem;
+      border: 1.6px solid currentColor;
+      border-radius: .25rem;
+    }
+    .notebook::before {
+      content: "";
+      position: absolute;
+      top: .23rem;
+      bottom: .23rem;
+      left: .18rem;
+      border-left: 1px solid currentColor;
+      opacity: .65;
+    }
+    .notebook::after {
+      content: "";
+      position: absolute;
+      top: .31rem;
+      left: .38rem;
+      width: .32rem;
+      height: 1.5px;
+      border-radius: 1rem;
+      background: currentColor;
+      box-shadow: 0 .23rem currentColor;
+    }
+    .payment-icon { width: 1.0625rem; height: .75rem; border: 1.5px solid currentColor; border-radius: .2rem; }
+    .cash-icon::after {
+      content: "";
+      position: absolute;
+      inset: 50% auto auto 50%;
+      width: .33rem;
+      height: .33rem;
+      border: 1px solid currentColor;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+    }
+    .card-icon::after {
+      content: "";
+      position: absolute;
+      top: .17rem;
+      inset-inline: 0;
+      border-top: 1.5px solid currentColor;
+    }
+
+    .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 1.375rem; }
+    .composer { padding: 1.125rem; box-shadow: 0 5px 16px #222d6508; }
+    .composer-head, .month-nav, .section-head, .overview-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .5rem;
+    }
+    .composer-head { margin-bottom: 1rem; }
+    .composer h2 { font-size: 1.125rem; }
+    .composer-day { color: var(--muted); font-size: .875rem; }
+    .field + .field { margin-top: .8rem; }
+    label, legend { font-size: .875rem; font-weight: 700; }
+    .field > label { display: block; margin-bottom: .375rem; }
+    .optional { padding-inline-start: .3rem; color: var(--muted); font-size: .8125rem; font-weight: 500; }
+
+    .money-field, .text-field {
+      width: 100%;
+      color: inherit;
+      background: var(--field);
+      border: 1px solid var(--line);
+      border-radius: .75rem;
+    }
+    .money-field {
+      display: flex;
+      align-items: center;
+      gap: .7rem;
+      padding-inline: .875rem;
+      min-height: 4rem;
+    }
+    .money-field:focus-within, .text-field:focus {
+      background: #fff;
+      border-color: var(--blue);
+      outline: 2px solid #3049df25;
+      outline-offset: 1px;
+    }
+    .money-sign { color: var(--blue); font-size: 1.5rem; font-weight: 650; }
+    .money-field input {
+      width: 100%;
+      min-width: 0;
+      padding: .25rem 0 .4rem;
+      font-size: 2.125rem;
+      font-weight: 700;
+      color: inherit;
+      background: transparent;
+      border: 0;
+      outline: none;
+    }
+    .money-field input::placeholder, .text-field::placeholder { color: #737d93; opacity: 1; }
+    .text-field { display: block; min-height: 3rem; padding: .65rem .825rem; font-size: 1rem; }
+    .actions { gap: .5rem; margin-top: .95rem; }
+    .actions > button { flex: 1 1 0; }
+    .button {
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      gap: .375rem;
+      min-height: 3.125rem;
+      padding: .5rem .375rem;
+      border: 1px solid transparent;
+      border-radius: .75rem;
+      font-weight: 750;
+      font-size: .875rem;
+      white-space: nowrap;
+    }
+    .primary { color: #fff; background: var(--blue); }
+    .primary:active { background: var(--blue-dark); }
+    .secondary { color: #343b52; border-color: var(--line); background: var(--field); }
+    .error { margin-top: .65rem; color: var(--error); font-size: .875rem; }
+    .money-field:has([aria-invalid="true"]), .text-field[aria-invalid="true"] { border-color: var(--error); }
+
+    .month-nav { margin: .9rem 0 .45rem; padding-inline: .125rem; }
+    .month-nav h2 { font-size: 1.125rem; }
+    .month-controls, .day-controls { display: flex; gap: .35rem; align-items: center; }
+    .small-action {
+      min-height: 2.75rem;
+      padding-inline: .625rem;
+      color: var(--blue-dark);
+      border-color: var(--line);
+      background: #fff;
+    }
+    .small-action:active { background: #e9edff; }
+    .overview {
+      padding: .7rem 1.125rem .95rem;
+      background: #e9edff;
+      border: 1px solid #dde4ff;
+      border-radius: 1.25rem;
+    }
+    .overview h2 { color: #3a4780; font-size: .875rem; }
+    .overview .small-action { border-color: #cdd7fc; background: #f6f8ff; }
+    .budget-caption { margin-top: .3rem; color: #354583; font-size: .875rem; font-weight: 700; }
+    .total {
+      margin-top: .1rem;
+      color: #192c99;
+      font-size: clamp(1.6rem, 8vw, 2.125rem);
+      line-height: 1.25;
+      font-weight: 790;
+      letter-spacing: -.045em;
+      overflow-wrap: anywhere;
+    }
+    .overview[data-over="true"] .budget-caption, .overview[data-over="true"] .total { color: #912735; }
+    .total, .method-total, .entry-amount, .money-field input, .calendar-amount, .fact-value {
+      font-variant-numeric: tabular-nums;
+    }
+    .budget-progress {
+      display: block;
+      width: 100%;
+      height: .375rem;
+      margin-top: .6rem;
+      appearance: none;
+      border: 0;
+      border-radius: 1rem;
+      color: var(--blue);
+      background: #cfd8fc;
+    }
+    .budget-progress::-webkit-progress-bar { border-radius: 1rem; background: #cfd8fc; }
+    .budget-progress::-webkit-progress-value { border-radius: 1rem; background: var(--blue); }
+    .budget-progress::-moz-progress-bar { border-radius: 1rem; background: var(--blue); }
+    .overview[data-over="true"] .budget-progress::-webkit-progress-value { background: #a73646; }
+    .overview[data-over="true"] .budget-progress::-moz-progress-bar { background: #a73646; }
+    .budget-facts {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      gap: .5rem;
+      margin-top: .8rem;
+    }
+    .budget-facts dt { margin-bottom: .125rem; color: #445087; font-size: .875rem; }
+    .fact-value { color: #27356a; font-weight: 750; overflow-wrap: anywhere; }
+    .breakdown { margin-top: .65rem; border-top: 1px solid #d3dcff; }
+    .breakdown > div {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex: 1 1 0;
+      gap: .3rem;
+      min-width: 0;
+      padding: .65rem .65rem 0 0;
+      font-size: .875rem;
+    }
+    .breakdown > div + div { border-left: 1px solid #d3dcff; padding: .65rem 0 0 .65rem; }
+    .method { gap: .35rem; flex: none; color: #445087; }
+    .method-total { color: #27356a; font-weight: 750; text-align: right; overflow-wrap: anywhere; }
+
+    .calendar { margin-top: .875rem; padding: .5rem .75rem .75rem; }
+    .calendar .section-head { margin: 0 .1rem .35rem; }
+    .week-labels, .calendar-days {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: .2rem;
+      text-align: center;
+    }
+    .week-labels {
+      margin: .2rem 0 .375rem;
+      color: var(--muted);
+      font-size: .8125rem;
+      font-weight: 650;
+    }
+    .week-labels span:first-child { color: #a43645; }
+    .week-labels span:last-child { color: #3049b9; }
+    .calendar-day {
+      display: grid;
+      grid-template-rows: auto .875rem;
+      align-content: center;
+      gap: .1rem;
+      min-height: 2.75rem;
+      min-width: 0;
+      padding: .25rem 0;
+      border: 1px solid transparent;
+      border-radius: .55rem;
+      color: inherit;
+      background: var(--field);
+      font-size: .875rem;
+      font-weight: 700;
+      line-height: 1.15;
+    }
+    .calendar-amount {
+      color: var(--blue-dark);
+      font-size: .75rem;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .calendar-day[aria-current="date"] { border-color: #7184e8; color: var(--blue-dark); }
+    .calendar-day[aria-pressed="true"] { color: #fff; background: var(--blue); }
+    .calendar-day[aria-pressed="true"] .calendar-amount { color: #fff; }
+    .history { margin-top: .9rem; }
+    .history .section-head { margin: 0 .125rem .5rem; flex-wrap: wrap; }
+    .day-controls { margin-left: auto; }
+    .empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: .5rem;
+      min-height: 6.125rem;
+      padding: .875rem;
+      color: var(--muted);
+      font-size: .875rem;
+      text-align: center;
+    }
+    .empty-icon {
+      display: grid;
+      place-items: center;
+      width: 2.125rem;
+      height: 2.125rem;
+      border-radius: .625rem;
+      color: #5266c6;
+      background: #eef1ff;
+    }
+    .empty-icon .notebook { transform: scale(.72); }
+    .day + .day { margin-top: .875rem; }
+    .day-title { margin: 0 .15rem .35rem; color: var(--muted); font-size: .875rem; font-weight: 650; }
+    .day-title span { margin-inline-end: .45rem; color: #343b52; }
+    .day-list { margin: 0; padding: .2rem .8rem; list-style: none; }
+    .day-list li + li { border-top: 1px solid #eceef5; }
+    .entry {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, max-content) 1rem;
+      gap: .625rem;
+      align-items: center;
+      width: 100%;
+      min-height: 3.7rem;
+      padding: .55rem 0;
+      border: 0;
+      color: inherit;
+      background: transparent;
+      text-align: left;
+    }
+    .entry:active { background: var(--field); }
+    .entry-memo { display: block; font-size: .9375rem; font-weight: 650; overflow-wrap: anywhere; }
+    .entry-method { display: block; margin-top: .15rem; color: var(--muted); font-size: .8125rem; }
+    .entry-amount { font-weight: 760; text-align: right; overflow-wrap: anywhere; }
+    .entry-edit { color: var(--muted); font-size: .9rem; text-align: right; }
+    .footer { margin-top: .875rem; color: var(--muted); font-size: .8125rem; text-align: center; }
+
+    .toast {
+      position: fixed;
+      z-index: 1;
+      inset: auto 1rem max(1rem, env(safe-area-inset-bottom));
+      width: max-content;
+      max-width: calc(100% - 2rem);
+      margin-inline: auto;
+      padding: .65rem .95rem;
+      border-radius: .75rem;
+      color: #fff;
+      background: #222d5e;
+      box-shadow: 0 4px 18px #10193628;
+      font-size: .875rem;
+      pointer-events: none;
+    }
+    .toast:empty { visibility: hidden; }
+
+    .editor {
+      position: fixed;
+      inset: auto 0 0;
+      width: min(100%, 29rem);
+      max-width: 100%;
+      max-height: calc(100dvh - max(1rem, env(safe-area-inset-top)));
+      margin: 0 auto;
+      padding: .9rem 1.125rem max(1rem, env(safe-area-inset-bottom));
+      overflow: auto;
+      overscroll-behavior: contain;
+      color: inherit;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 1.375rem 1.375rem 0 0;
+    }
+    .editor::backdrop { background: #151d496e; }
+    .dialog-head { justify-content: space-between; gap: .5rem; margin-bottom: .5rem; }
+    .dialog-month { margin: -.15rem 0 .85rem; color: var(--muted); font-size: .875rem; }
+    .budget-form .money-field { min-height: 3.35rem; }
+    .budget-form .money-field input { font-size: 1.625rem; }
+    .field-note { margin-top: .4rem; color: var(--muted); font-size: .875rem; }
+    .close {
+      width: 2.75rem;
+      min-height: 2.75rem;
+      border-radius: 50%;
+      font-size: 1.25rem;
+    }
+    .edit-method { margin: .8rem 0 0; padding: 0; border: 0; }
+    .edit-method legend { margin-bottom: .375rem; padding: 0; }
+    .edit-method .actions, .editor .delete-actions { margin-top: 0; }
+    .radio-option { position: relative; flex: 1 1 0; }
+    .radio-option input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+    .radio-option span { display: flex; }
+    .radio-option input:checked + span { color: #243cbc; background: #edf0ff; border-color: #778aee; }
+    .radio-option input:focus-visible + span { outline: 3px solid #4561ed; outline-offset: 2px; }
+    .editor .save { width: 100%; margin-top: .875rem; }
+    .delete-start { width: 100%; min-height: 2.75rem; color: var(--error); background: transparent; }
+    .delete-confirm { padding-top: .75rem; }
+    .delete-confirm p { margin-bottom: .45rem; color: var(--error); font-size: .875rem; }
+    .danger { color: #fff; background: #a52b3a; }
+
+    @media (max-width: 22.5rem) {
+      .page { padding-inline: max(.75rem, env(safe-area-inset-left)) max(.75rem, env(safe-area-inset-right)); }
+      .composer, .overview, .editor { padding-inline: .875rem; }
+      .calendar { padding-inline: .5rem; }
+      .week-labels, .calendar-days { gap: .125rem; }
+      .breakdown .payment-icon { display: none; }
+    }
+    @media (min-width: 36rem) {
+      .page { padding-top: 2rem; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="masthead">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><span class="notebook"></span></span>
+        <h1>おかねメモ</h1>
+      </div>
+      <time id="today"></time>
+    </header>
+
+    <section class="panel composer" aria-labelledby="new-heading">
+      <div class="composer-head">
+        <h2 id="new-heading">支出を記録</h2>
+        <span class="composer-day">今日</span>
+      </div>
+      <form id="new-form" novalidate>
+        <div class="field">
+          <label for="amount">金額</label>
+          <div class="money-field">
+            <span class="money-sign" aria-hidden="true">¥</span>
+            <input id="amount" name="amount" type="text" inputmode="numeric" enterkeyhint="next"
+              autocomplete="off" maxlength="25" placeholder="0" aria-describedby="new-error">
+          </div>
+        </div>
+        <div class="field">
+          <label for="memo">メモ <span class="optional">任意</span></label>
+          <input class="text-field" id="memo" name="memo" type="text" enterkeyhint="done"
+            autocomplete="off" maxlength="120" placeholder="例：コンビニ">
+        </div>
+        <div class="actions">
+          <button class="button primary record" type="button" data-method="cash">
+            <span class="payment-icon cash-icon" aria-hidden="true"></span>現金で記録
+          </button>
+          <button class="button primary record" type="button" data-method="card">
+            <span class="payment-icon card-icon" aria-hidden="true"></span>カードで記録
+          </button>
+        </div>
+        <p class="error" id="new-error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <div class="month-nav">
+      <h2 id="view-month" aria-live="polite"></h2>
+      <div class="month-controls" role="group" aria-label="表示する月">
+        <button class="button small-action" id="previous-month" type="button">前月</button>
+        <button class="button small-action" id="next-month" type="button">次月</button>
+      </div>
+    </div>
+    <section class="overview" id="overview" aria-labelledby="budget-heading">
+      <div class="overview-head">
+        <h2 id="budget-heading">月の予算</h2>
+        <button class="button small-action" id="edit-budget" type="button">収入・予算を設定</button>
+      </div>
+      <div aria-live="polite" aria-atomic="true">
+        <p class="budget-caption" id="budget-caption">支出合計</p>
+        <p class="total" id="total">¥0</p>
+      </div>
+      <progress class="budget-progress" id="budget-progress" max="100" value="0"
+        aria-label="収入と予算に対する支出の割合" hidden></progress>
+      <dl class="budget-facts" id="budget-facts" hidden>
+        <div><dt>収入</dt><dd class="fact-value" id="income-total"></dd></div>
+        <div id="limit-fact"><dt>上限</dt><dd class="fact-value" id="budget-limit"></dd></div>
+        <div><dt>支出</dt><dd class="fact-value" id="spent-total"></dd></div>
+      </dl>
+      <dl class="breakdown">
+        <div>
+          <dt class="method"><span class="payment-icon cash-icon" aria-hidden="true"></span>現金</dt>
+          <dd class="method-total" id="cash-total">¥0</dd>
+        </div>
+        <div>
+          <dt class="method"><span class="payment-icon card-icon" aria-hidden="true"></span>カード</dt>
+          <dd class="method-total" id="card-total">¥0</dd>
+        </div>
+      </dl>
+      <p class="error" id="budget-load-error" role="alert" hidden></p>
+    </section>
+
+    <section class="panel calendar" aria-labelledby="calendar-heading">
+      <div class="section-head">
+        <h2 id="calendar-heading">カレンダー</h2>
+        <button class="button small-action" id="calendar-today" type="button">今日</button>
+      </div>
+      <div class="week-labels" aria-hidden="true">
+        <span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span>
+      </div>
+      <div class="calendar-days" id="calendar-days" role="group" aria-label="日ごとの支出"></div>
+    </section>
+
+    <section class="history" aria-labelledby="history-heading">
+      <div class="section-head">
+        <h2 id="history-heading">月の記録</h2>
+        <div class="day-controls" id="day-controls" hidden>
+          <button class="button small-action" id="show-month-records" type="button">月の記録</button>
+          <button class="button small-action" id="add-on-date" type="button">この日に記録</button>
+        </div>
+      </div>
+      <div class="panel empty" id="empty">
+        <span class="empty-icon" aria-hidden="true"><span class="notebook"></span></span>
+        <p id="empty-text">まだ記録がありません</p>
+      </div>
+      <div id="history-list"></div>
+      <p class="error" id="history-error" role="alert" hidden></p>
+    </section>
+
+    <p class="footer">記録はこのブラウザに保存されます</p>
+  </main>
+
+  <template id="day-template">
+    <section class="day">
+      <h3 class="day-title"><span hidden>今日</span><time></time></h3>
+      <ul class="panel day-list"></ul>
+    </section>
+  </template>
+  <template id="entry-template">
+    <li>
+      <button class="entry" type="button">
+        <span><span class="entry-memo"></span><span class="entry-method"></span></span>
+        <span class="entry-amount"></span>
+        <span class="entry-edit" aria-hidden="true">⋯</span>
+      </button>
+    </li>
+  </template>
+
+  <dialog class="editor" id="editor" aria-labelledby="edit-heading">
+    <div class="dialog-head">
+      <h2 id="edit-heading">記録を編集</h2>
+      <button class="button secondary close" id="close-editor" type="button" aria-label="閉じる" autofocus>×</button>
+    </div>
+    <form id="edit-form" novalidate>
+      <div class="field">
+        <label for="edit-amount">金額</label>
+        <div class="money-field">
+          <span class="money-sign" aria-hidden="true">¥</span>
+          <input id="edit-amount" name="amount" type="text" inputmode="numeric" enterkeyhint="next"
+            autocomplete="off" maxlength="25" aria-describedby="edit-error">
+        </div>
+      </div>
+      <div class="field">
+        <label for="edit-memo">メモ <span class="optional">任意</span></label>
+        <input class="text-field" id="edit-memo" name="memo" type="text" enterkeyhint="done"
+          autocomplete="off" maxlength="120">
+      </div>
+      <div class="field">
+        <label for="edit-date">日付</label>
+        <input class="text-field" type="date" id="edit-date" name="date"
+          required aria-describedby="edit-error">
+      </div>
+      <fieldset class="edit-method" aria-describedby="edit-error">
+        <legend>支払い方法</legend>
+        <div class="actions">
+          <label class="radio-option">
+            <input type="radio" name="payment" value="cash">
+            <span class="button secondary">現金</span>
+          </label>
+          <label class="radio-option">
+            <input type="radio" name="payment" value="card">
+            <span class="button secondary">カード</span>
+          </label>
+        </div>
+      </fieldset>
+      <p class="error" id="edit-error" role="alert" hidden></p>
+      <button class="button primary save" id="save-edit" type="submit">保存する</button>
+      <button class="button delete-start" id="start-delete" type="button">削除する</button>
+      <div class="delete-confirm" id="delete-confirm" hidden>
+        <p>この記録を削除しますか？</p>
+        <div class="actions delete-actions">
+          <button class="button secondary" id="cancel-delete" type="button">キャンセル</button>
+          <button class="button danger" id="finish-delete" type="button">削除する</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="editor" id="budget-editor" aria-labelledby="budget-edit-heading">
+    <div class="dialog-head">
+      <h2 id="budget-edit-heading">収入と予算</h2>
+      <button class="button secondary close" id="close-budget" type="button" aria-label="閉じる" autofocus>×</button>
+    </div>
+    <p class="dialog-month" id="budget-edit-month"></p>
+    <form class="budget-form" id="budget-form" novalidate>
+      <div class="field">
+        <label for="income">月の収入 <span class="optional">任意</span></label>
+        <div class="money-field">
+          <span class="money-sign" aria-hidden="true">¥</span>
+          <input id="income" name="income" type="text" inputmode="numeric" enterkeyhint="next"
+            autocomplete="off" maxlength="25" placeholder="未設定" aria-describedby="budget-error">
+        </div>
+      </div>
+      <div class="field">
+        <label for="limit">支出の上限 <span class="optional">任意</span></label>
+        <div class="money-field">
+          <span class="money-sign" aria-hidden="true">¥</span>
+          <input id="limit" name="limit" type="text" inputmode="numeric" enterkeyhint="done"
+            autocomplete="off" maxlength="25" placeholder="未設定" aria-describedby="limit-note budget-error">
+        </div>
+        <p class="field-note" id="limit-note">空欄なら、収入が上限になります。</p>
+      </div>
+      <p class="error" id="budget-error" role="alert" hidden></p>
+      <button class="button primary save" id="save-budget" type="submit">保存する</button>
+    </form>
+  </dialog>
+
+  <p class="toast" id="toast" role="status"></p>
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const newForm = byId("new-form");
+    const editForm = byId("edit-form");
+    const editor = byId("editor");
+    const budgetForm = byId("budget-form");
+    const budgetEditor = byId("budget-editor");
+    const methodLabels = { cash: "現金", card: "カード" };
+    const numberFormat = new Intl.NumberFormat("ja-JP");
+    const compactNumberFormat = new Intl.NumberFormat("ja-JP", { notation: "compact", maximumFractionDigits: 1 });
+    const monthFormat = new Intl.DateTimeFormat("ja-JP", { year: "numeric", month: "long" });
+    const dayFormat = new Intl.DateTimeFormat("ja-JP", { month: "long", day: "numeric", weekday: "short" });
+    const yearDayFormat = new Intl.DateTimeFormat("ja-JP", {
+      year: "numeric", month: "long", day: "numeric", weekday: "short",
+    });
+    const expenseStore = createCollection("okane-memo", "expenses", { keyPath: "id", autoIncrement: true });
+    const planStore = createCollection("okane-memo-plans", "plans", { keyPath: "month" });
+    let today = dateKey();
+    let viewMonth = today.slice(0, 7);
+    let selectedDate = null;
+    let entries = [];
+    let monthEntries = [];
+    let monthlyPlans = new Map();
+    let expensesUnavailable = false;
+    let currentEdit;
+    let planEdit;
+    let editing = false;
+    let savingPlan = false;
+    let refreshRequest = 0;
+    let midnightTimer;
+    let toastTimer;
+    let changes;
+
+    try {
+      changes = new BroadcastChannel("okane-memo");
+      changes.addEventListener("message", refresh);
+    } catch {
+      // Returning to the page also refreshes records on browsers without a channel.
+    }
+
+    function dateKey(date = new Date()) {
+      const year = String(date.getFullYear()).padStart(4, "0");
+      const month = String(date.getMonth() + 1).padStart(2, "0");
+      const day = String(date.getDate()).padStart(2, "0");
+      return `${year}-${month}-${day}`;
+    }
+
+    function yen(amount) {
+      return "¥" + numberFormat.format(amount);
+    }
+
+    function parseAmount(raw, minimum = 1) {
+      const normalized = raw.normalize("NFKC").trim().replace(/^¥\s*/, "").replace(/\s*円$/, "");
+      if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)$/.test(normalized)) return null;
+      const amount = Number(normalized.replaceAll(",", ""));
+      return Number.isSafeInteger(amount) && amount >= minimum ? amount : null;
+    }
+
+    function createCollection(databaseName, name, options) {
+      let connection;
+      function connect() {
+        if (!connection) {
+          connection = new Promise((resolve, reject) => {
+            const request = indexedDB.open(databaseName, 1);
+            request.onupgradeneeded = () => request.result.createObjectStore(name, options);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          }).catch((error) => {
+            connection = undefined;
+            throw error;
+          });
+        }
+        return connection;
+      }
+      return { name, connect };
+    }
+
+    async function readCollection(collection) {
+      const db = await collection.connect();
+      return new Promise((resolve, reject) => {
+        const request = db.transaction(collection.name).objectStore(collection.name).getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function writeRecord(collection, key, revision, record) {
+      const db = await collection.connect();
+      return new Promise((resolve, reject) => {
+        const transaction = db.transaction(collection.name, "readwrite");
+        const store = transaction.objectStore(collection.name);
+        let stale = false;
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(stale
+          ? new DOMException("The record has changed.", "InvalidStateError")
+          : transaction.error);
+
+        if (key === undefined) {
+          store.add({ ...record, revision: 1 });
+          return;
+        }
+
+        const request = store.get(key);
+        request.onsuccess = () => {
+          if ((request.result?.revision ?? 0) !== revision) {
+            stale = true;
+            transaction.abort();
+          } else if (record) {
+            store.put({ ...record, revision: revision + 1 });
+          } else {
+            store.delete(key);
+          }
+        };
+      });
+    }
+
+    function writeEntry(entry, original) {
+      const record = original && entry ? { ...entry, id: original.id } : entry;
+      return writeRecord(expenseStore, original?.id, original?.revision ?? 0, record);
+    }
+
+    function dateFromKey(key) {
+      return new Date(key + "T12:00:00");
+    }
+
+    function budgetResult(spent, income, cap) {
+      const ceiling = cap !== null && (income === null || cap < income) ? cap : income;
+      if (ceiling === null) return { label: "支出合計", amount: spent, ceiling, over: false };
+      if (income !== null && spent > income) {
+        return { label: "あと必要な金額", amount: spent - income, ceiling, over: true };
+      }
+      if (cap !== null && spent > cap) {
+        return { label: "予算の超過額", amount: spent - cap, ceiling, over: true };
+      }
+      return {
+        label: income === null ? "予算の残り" : "あと使える金額",
+        amount: ceiling - spent,
+        ceiling,
+        over: false,
+      };
+    }
+
+    function renderBudget(totals, plan) {
+      const spent = totals.cash + totals.card;
+      const income = plan?.income == null ? null : BigInt(plan.income);
+      const cap = plan?.limit == null ? null : BigInt(plan.limit);
+      const result = budgetResult(spent, income, cap);
+      const progress = byId("budget-progress");
+      const hasBudget = result.ceiling !== null;
+      const shownYen = (amount) => expensesUnavailable ? "—" : yen(amount);
+
+      byId("budget-caption").textContent = expensesUnavailable ? "支出合計" : result.label;
+      byId("total").textContent = shownYen(result.amount);
+      byId("overview").dataset.over = String(result.over && !expensesUnavailable);
+      byId("budget-facts").hidden = !hasBudget;
+      byId("limit-fact").hidden = cap === null;
+      byId("income-total").textContent = income === null ? "—" : yen(income);
+      byId("budget-limit").textContent = cap === null ? "—" : yen(cap);
+      byId("spent-total").textContent = shownYen(spent);
+      byId("cash-total").textContent = shownYen(totals.cash);
+      byId("card-total").textContent = shownYen(totals.card);
+      progress.hidden = !hasBudget || expensesUnavailable;
+      if (!progress.hidden) {
+        progress.value = spent === 0n ? 0 : spent >= result.ceiling ? 100 : Number(spent * 100n / result.ceiling);
+        progress.setAttribute("aria-valuetext", `${yen(spent)} / ${yen(result.ceiling)}`);
+      }
+    }
+
+    function renderCalendar(dailyTotals) {
+      const grid = byId("calendar-days");
+      const first = dateFromKey(viewMonth + "-01");
+      const last = new Date(first);
+      last.setMonth(last.getMonth() + 1, 0);
+      const fragment = document.createDocumentFragment();
+      for (let offset = 0; offset < first.getDay(); offset++) {
+        const space = document.createElement("span");
+        space.setAttribute("aria-hidden", "true");
+        fragment.append(space);
+      }
+      for (let day = 1; day <= last.getDate(); day++) {
+        const date = `${viewMonth}-${String(day).padStart(2, "0")}`;
+        const amount = dailyTotals.get(date);
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "calendar-day";
+        button.dataset.date = date;
+        button.setAttribute("aria-pressed", String(date === selectedDate));
+        button.setAttribute("aria-controls", "history-list");
+        if (date === today) button.setAttribute("aria-current", "date");
+        const dateLabel = dayFormat.format(dateFromKey(date));
+        button.setAttribute("aria-label", amount ? `${dateLabel}、支出 ${yen(amount)}` : dateLabel);
+        const dayText = document.createElement("span");
+        dayText.textContent = day;
+        const amountText = document.createElement("span");
+        amountText.className = "calendar-amount";
+        if (amount) amountText.textContent = (amount >= 10000n ? compactNumberFormat : numberFormat).format(amount);
+        button.append(dayText, amountText);
+        button.addEventListener("click", () => selectDay(selectedDate === date ? null : date));
+        fragment.append(button);
+      }
+      const focusedDate = grid.contains(document.activeElement) ? document.activeElement.dataset.date : null;
+      grid.replaceChildren(fragment);
+      if (focusedDate) grid.querySelector(`[data-date="${focusedDate}"]`)?.focus({ preventScroll: true });
+    }
+
+    function renderHistory() {
+      const filtered = selectedDate ? monthEntries.filter((entry) => entry.date === selectedDate) : monthEntries;
+      const history = document.createDocumentFragment();
+      let latestDay;
+      let list;
+
+      for (const entry of filtered) {
+        if (entry.date !== latestDay) {
+          latestDay = entry.date;
+          const group = byId("day-template").content.cloneNode(true);
+          const dateLabel = group.querySelector("time");
+          const dateFormat = entry.date.slice(0, 4) === today.slice(0, 4) ? dayFormat : yearDayFormat;
+          dateLabel.dateTime = entry.date;
+          dateLabel.textContent = dateFormat.format(dateFromKey(entry.date));
+          group.querySelector(".day-title").hidden = Boolean(selectedDate);
+          group.querySelector(".day-title span").hidden = entry.date !== today;
+          list = group.querySelector("ul");
+          history.append(group);
+        }
+
+        const row = byId("entry-template").content.cloneNode(true);
+        row.querySelector(".entry-memo").textContent = entry.memo || "メモなし";
+        row.querySelector(".entry-method").textContent = methodLabels[entry.method];
+        row.querySelector(".entry-amount").textContent = yen(entry.amount);
+        row.querySelector(".entry").addEventListener("click", () => openEditor(entry.date, entry));
+        list.append(row);
+      }
+
+      byId("history-heading").textContent = selectedDate
+        ? dayFormat.format(dateFromKey(selectedDate)) + "の記録"
+        : "月の記録";
+      byId("day-controls").hidden = !selectedDate;
+      byId("add-on-date").hidden = !selectedDate || selectedDate > today;
+      byId("empty-text").textContent = selectedDate ? "この日の記録はありません" : "この月の記録はありません";
+      byId("history-list").replaceChildren(history);
+      byId("empty").hidden = expensesUnavailable || filtered.length !== 0;
+    }
+
+    function renderMonth() {
+      const monthLabel = monthFormat.format(dateFromKey(viewMonth + "-01"));
+      const monthHeading = byId("view-month");
+      if (monthHeading.textContent !== monthLabel) monthHeading.textContent = monthLabel;
+      byId("previous-month").disabled = viewMonth === "0001-01";
+      byId("next-month").disabled = viewMonth === "9999-12";
+      monthEntries = expensesUnavailable ? [] : entries.filter((entry) => entry.date.slice(0, 7) === viewMonth);
+      const totals = { cash: 0n, card: 0n };
+      const dailyTotals = new Map();
+      for (const entry of monthEntries) {
+        const amount = BigInt(entry.amount);
+        totals[entry.method] += amount;
+        dailyTotals.set(entry.date, (dailyTotals.get(entry.date) ?? 0n) + amount);
+      }
+      renderBudget(totals, monthlyPlans.get(viewMonth));
+      renderCalendar(dailyTotals);
+      renderHistory();
+    }
+
+    function selectDay(date) {
+      selectedDate = date;
+      for (const button of byId("calendar-days").querySelectorAll("button")) {
+        button.setAttribute("aria-pressed", String(button.dataset.date === date));
+      }
+      renderHistory();
+      if (date) byId("history-heading").scrollIntoView({ block: "nearest" });
+    }
+
+    function moveMonth(step) {
+      const date = dateFromKey(viewMonth + "-01");
+      date.setMonth(date.getMonth() + step);
+      viewMonth = dateKey(date).slice(0, 7);
+      selectedDate = null;
+      renderMonth();
+    }
+
+    async function refresh() {
+      const request = ++refreshRequest;
+      const now = new Date();
+      if (!selectedDate && viewMonth === today.slice(0, 7)) viewMonth = dateKey(now).slice(0, 7);
+      today = dateKey(now);
+      byId("today").textContent = dayFormat.format(now);
+      byId("today").dateTime = today;
+      const midnight = new Date(now);
+      midnight.setHours(24, 0, 0, 0);
+      clearTimeout(midnightTimer);
+      midnightTimer = setTimeout(refresh, midnight - now + 100);
+
+      const [expenses, plans] = await Promise.allSettled([readCollection(expenseStore), readCollection(planStore)]);
+      if (request !== refreshRequest) return;
+      expensesUnavailable = expenses.status !== "fulfilled";
+      if (expenses.status === "fulfilled") {
+        entries = expenses.value.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+      }
+      if (plans.status === "fulfilled") {
+        monthlyPlans = new Map(plans.value.map((plan) => [plan.month, plan]));
+      }
+      byId("history-error").textContent = "記録を読み込めませんでした。ページを開き直してください。";
+      byId("history-error").hidden = !expensesUnavailable;
+      byId("budget-load-error").textContent = "収入と予算を読み込めませんでした。";
+      byId("budget-load-error").hidden = plans.status === "fulfilled";
+      renderMonth();
+    }
+
+    function announce(message) {
+      const toast = byId("toast");
+      toast.textContent = message;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.textContent = ""; }, 2300);
+      changes?.postMessage("saved");
+    }
+
+    function clearError(form, messageId) {
+      byId(messageId).hidden = true;
+      byId(messageId).textContent = "";
+      for (const field of form.querySelectorAll("[aria-invalid]")) {
+        field.removeAttribute("aria-invalid");
+      }
+    }
+
+    function showError(messageId, text, field) {
+      const message = byId(messageId);
+      message.hidden = false;
+      message.textContent = text;
+      if (field) {
+        field.setAttribute("aria-invalid", "true");
+        field.focus();
+      }
+    }
+
+    function wireFields(form, errorId, first, second) {
+      form.addEventListener("input", () => clearError(form, errorId));
+      form.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" || event.isComposing || event.keyCode === 229) return;
+        if (event.target === first) {
+          event.preventDefault();
+          second.focus();
+        } else if (event.target === second) {
+          event.preventDefault();
+          second.blur();
+        }
+      });
+    }
+
+    async function addEntry(method) {
+      const { amount, memo } = newForm.elements;
+      clearError(newForm, "new-error");
+      const value = parseAmount(amount.value);
+      if (value === null) {
+        showError("new-error", "1円以上の金額を入力してください。", amount);
+        return;
+      }
+
+      const buttons = [...newForm.querySelectorAll(".record")];
+      buttons.forEach((button) => { button.disabled = true; });
+      amount.readOnly = memo.readOnly = true;
+      try {
+        await writeEntry({ amount: value, memo: memo.value.trim(), method, date: dateKey() });
+        newForm.reset();
+        document.activeElement?.blur();
+        announce("今日の記録を追加しました");
+        await refresh();
+      } catch {
+        showError("new-error", "保存できませんでした。もう一度お試しください。");
+      } finally {
+        buttons.forEach((button) => { button.disabled = false; });
+        amount.readOnly = memo.readOnly = false;
+      }
+    }
+
+    function toggleDelete(confirming) {
+      byId("start-delete").hidden = !currentEdit || confirming;
+      byId("delete-confirm").hidden = !confirming;
+    }
+
+    function openEditor(recordDate, entry) {
+      currentEdit = entry;
+      editForm.reset();
+      const { amount, memo, date, payment } = editForm.elements;
+      amount.value = entry?.amount ?? "";
+      memo.value = entry?.memo ?? "";
+      date.max = dateKey();
+      date.value = recordDate;
+      if (entry) payment.value = entry.method;
+      byId("edit-heading").textContent = entry ? "記録を編集" : "支出を記録";
+      byId("save-edit").textContent = entry ? "保存する" : "記録する";
+      clearError(editForm, "edit-error");
+      toggleDelete(false);
+      editor.showModal();
+    }
+
+    async function finishEdit(entry) {
+      if (editing) return;
+      editing = true;
+      const original = currentEdit;
+      const buttons = [...editor.querySelectorAll("button")];
+      buttons.forEach((button) => { button.disabled = true; });
+      try {
+        await writeEntry(entry, original);
+        editor.close();
+        announce(entry ? (original ? "変更を保存しました" : "記録しました") : "削除しました");
+        await refresh();
+      } catch (error) {
+        const stale = error?.name === "InvalidStateError";
+        showError("edit-error", stale
+          ? "記録が更新されました。画面を閉じて、もう一度開いてください。"
+          : "変更を保存できませんでした。もう一度お試しください。");
+        if (stale) await refresh();
+      } finally {
+        editing = false;
+        buttons.forEach((button) => { button.disabled = false; });
+      }
+    }
+
+    function openBudget() {
+      const plan = monthlyPlans.get(viewMonth);
+      planEdit = { month: viewMonth, revision: plan?.revision ?? 0 };
+      byId("budget-edit-month").textContent = monthFormat.format(dateFromKey(viewMonth + "-01"));
+      budgetForm.elements.income.value = plan?.income ?? "";
+      budgetForm.elements.limit.value = plan?.limit ?? "";
+      clearError(budgetForm, "budget-error");
+      budgetEditor.showModal();
+    }
+
+    function optionalAmount(field) {
+      if (!field.value.trim()) return null;
+      const amount = parseAmount(field.value, 0);
+      if (amount !== null) return amount;
+      showError("budget-error", "0円以上の金額を入力してください。", field);
+      return undefined;
+    }
+
+    async function saveBudget(event) {
+      event.preventDefault();
+      if (savingPlan) return;
+      clearError(budgetForm, "budget-error");
+      const income = optionalAmount(budgetForm.elements.income);
+      if (income === undefined) return;
+      const limit = optionalAmount(budgetForm.elements.limit);
+      if (limit === undefined) return;
+
+      const { month, revision } = planEdit;
+      const close = byId("close-budget");
+      const save = byId("save-budget");
+      savingPlan = close.disabled = save.disabled = true;
+      try {
+        await writeRecord(planStore, month, revision, { month, income, limit });
+        budgetEditor.close();
+        announce("収入と予算を保存しました");
+        await refresh();
+      } catch (error) {
+        const stale = error?.name === "InvalidStateError";
+        showError("budget-error", stale
+          ? "この月の設定が更新されました。画面を閉じて、もう一度開いてください。"
+          : "保存できませんでした。もう一度お試しください。");
+        if (stale) await refresh();
+      } finally {
+        savingPlan = close.disabled = save.disabled = false;
+      }
+    }
+
+    wireFields(newForm, "new-error", newForm.elements.amount, newForm.elements.memo);
+    wireFields(editForm, "edit-error", editForm.elements.amount, editForm.elements.memo);
+    wireFields(budgetForm, "budget-error", budgetForm.elements.income, budgetForm.elements.limit);
+    newForm.addEventListener("submit", (event) => event.preventDefault());
+    for (const button of newForm.querySelectorAll(".record")) {
+      button.addEventListener("click", () => addEntry(button.dataset.method));
+    }
+    editForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (editing) return;
+      clearError(editForm, "edit-error");
+      const { amount, memo, date, payment } = editForm.elements;
+      const value = parseAmount(amount.value);
+      if (value === null) {
+        showError("edit-error", "1円以上の金額を入力してください。", amount);
+        return;
+      }
+      if (!date.validity.valid || !/^\d{4}-\d{2}-\d{2}$/.test(date.value)) {
+        showError("edit-error", "今日までの日付を入力してください。", date);
+        return;
+      }
+      if (!payment.value) {
+        showError("edit-error", "支払い方法を選んでください。", payment[0]);
+        return;
+      }
+      finishEdit({ amount: value, memo: memo.value.trim(), method: payment.value, date: date.value });
+    });
+
+    byId("previous-month").addEventListener("click", () => moveMonth(-1));
+    byId("next-month").addEventListener("click", () => moveMonth(1));
+    byId("calendar-today").addEventListener("click", () => {
+      const month = today.slice(0, 7);
+      if (viewMonth !== month) {
+        viewMonth = month;
+        selectedDate = today;
+        renderMonth();
+      }
+      selectDay(today);
+    });
+    byId("show-month-records").addEventListener("click", () => selectDay(null));
+    byId("add-on-date").addEventListener("click", () => {
+      if (selectedDate && selectedDate <= today) openEditor(selectedDate);
+    });
+    byId("edit-budget").addEventListener("click", openBudget);
+    budgetForm.addEventListener("submit", saveBudget);
+    byId("close-budget").addEventListener("click", () => budgetEditor.close());
+    budgetEditor.addEventListener("cancel", (event) => {
+      if (savingPlan) event.preventDefault();
+    });
+
+    byId("close-editor").addEventListener("click", () => editor.close());
+    editor.addEventListener("cancel", (event) => {
+      if (editing) event.preventDefault();
+    });
+    byId("start-delete").addEventListener("click", () => {
+      toggleDelete(true);
+      byId("cancel-delete").focus();
+    });
+    byId("cancel-delete").addEventListener("click", () => {
+      toggleDelete(false);
+      byId("start-delete").focus();
+    });
+    byId("finish-delete").addEventListener("click", () => finishEdit(null));
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refresh();
+    });
+    refresh();
+  </script>
+</body>
+</html>
